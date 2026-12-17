@@ -5,86 +5,48 @@
 * Développeur(s) : Edifice
 * Description : module asynchrone de redimensionnement d'images.
 
-This module allows you to resize and save images. For reading and storing images, it can use the file system or GridFS.
+This module allows you to resize and save images. For reading and storing images, it uses either the file system or an S3 bucket.
 
 ## Name
 
-The module name is `mod-image-resizer`.
+The module name is `mod-image-resizer` (deployed as `fr.wseduc~mod-image-resizer`, see `src/main/resources/template.j2`).
 
 ## Configuration
 
-### FileSystem only
+### File system (default)
 
-The mod-image-resizer module takes the following configuration:
+When no `s3` block is configured, images are read and written on the file system:
 
 	{
-		"address": <address>,
-		"base-path": <base-path>
+		"address": "wse.image.resizer",
+		"fs-flat": false
 	}
 
-For example:
+### S3
+
+When an `s3` block is present, images are read and written in the bucket, and the file system is not available:
 
 	{
-		"address": "image.resizer",
-		"base-path": "/tmp/images"
-	}
-
-Let's take a look at each field in turn:
-
-* `address` The main address for the module. Every module has a main address. Defaults to `image.resizer`.
-* `base-path` The root folder to read or write images.
-
-### Gridfs
-
-The mod-image-resizer module takes the following configuration:
-
-	{
-		"address": <address>,
-		"gridfs": {
-			"host" : <host>,
-			"port" : <port>,
-			"db_name" : <db>,
-			"username" : <username>,
-			"password" : <password>,
-			"pool_size" : <pool_size>
+		"address": "wse.image.resizer",
+		"s3": {
+			"uri": <uri>,
+			"accessKey": <access key>,
+			"secretKey": <secret key>,
+			"region": <region>,
+			"bucket": <bucket>,
+			"ssec": <optional SSE-C key>
 		}
 	}
 
-For example:
+`uri`, `accessKey`, `secretKey`, `region` and `bucket` are all required; if one is missing the S3 storage is not registered. The deployment template also sets `keepAlive`, `poolSize`, `timeout` and optional fallback buckets (`s3fallback`, `s3fallbacks3s3`).
 
-	{
-		"address" : "image.resizer",
-		"gridfs" : {
-			"host": "localhost",
-			"port": 27017,
-			"db_name": "one_gridfs",
-			"pool_size": 10
-		}
-	}
+### Fields
 
-Let's take a look at each field in turn:
-
-* `address` The main address for the module. Every module has a main address. Defaults to `image.resizer`.
-* `base-path` The root folder to read or write images.
-* `host` Host name or ip address of the MongoDB instance. Defaults to localhost.
-* `port` Port at which the MongoDB instance is listening. Defaults to 27017.
-* `db_name` Name of the database in the MongoDB instance to use.
-* `username` MongoDB username.
-* `password` MongoDB password.
-* `pool_size` The number of socket connections the module instance should maintain to the MongoDB server. Default is 10.
-
-### File System + Grids example
-
-	{
-		"address" : "image.resizer",
-		"base-path": "/tmp/images",
-		"gridfs" : {
-			"host": "localhost",
-			"port": 27017,
-			"db_name": "one_gridfs",
-			"pool_size": 10
-		}
-	}
+* `address` The main address for the module. Defaults to `image.resizer` in the code; the deployment template uses `wse.image.resizer`.
+* `fs-flat` File system only: use the path as given. When `false` (default), files are stored in two levels of sub-directories derived from the file name.
+* `allow-image-enlargement` Allow resizing an image to a size larger than the original. Defaults to `false`.
+* `resizing-optimized` When `true` (default), source images larger than the surface below are read with sub-sampling to save memory.
+* `resizing-src-image-max-width`, `resizing-src-image-max-height` Defaults `1440` and `900`. Their product is the surface above which the faster (lower quality) scaling method is used.
 
 ## Operations
 
@@ -106,8 +68,8 @@ To resize an image send a JSON message to the module main address:
 	}
 
 Where:
-* `src` is the source image. If src start with "file://" image is find in FS. Else if, src start with "gridfs://" image is find in GridFS. This field is mandatory.
-* `dest` is the destination image. If dest start with "file://" image is find in FS. Else if, dest start with "gridfs://" image is find in GridFS. This field is mandatory.
+* `src` is the source image. Use the `file://` prefix for the file system, or `s3://` when S3 is configured. This field is mandatory.
+* `dest` is the destination image. Use the `file://` prefix for the file system, or `s3://` when S3 is configured. This field is mandatory.
 * `width` is a number.
 * `height` is a number.
 * `stretch` is a boolean. When both width and height are specified, if stretch is false (default value) a crop is used to not stretch the image. But, if stretch is true resize not use crop and stretch image.
@@ -117,7 +79,7 @@ An example would be:
 	{
 		"action" : "resize",
 		"src" : "file://src/test/resources/img.jpg",
-		"dest" : "gridfs://fs",
+		"dest" : "file://img-resized.jpg",
 		"width" : 300
 	}
 
@@ -156,8 +118,8 @@ To crop an image send a JSON message to the module main address:
 	}
 
 Where:
-* `src` is the source image. If src start with "file://" image is find in FS. Else if, src start with "gridfs://" image is find in GridFS. This field is mandatory.
-* `dest` is the destination image. If dest start with "file://" image is find in FS. Else if, dest start with "gridfs://" image is find in GridFS. This field is mandatory.
+* `src` is the source image. Use the `file://` prefix for the file system, or `s3://` when S3 is configured. This field is mandatory.
+* `dest` is the destination image. Use the `file://` prefix for the file system, or `s3://` when S3 is configured. This field is mandatory.
 * `width` is a number.
 * `height` is a number.
 * `x` is a number.
@@ -204,7 +166,7 @@ To resize image in multiples sizes send a JSON message to the module main addres
 	}
 
 Where:
-* `src` is the source image. If src start with "file://" image is find in FS. Else if, src start with "gridfs://" image is find in GridFS. This field is mandatory.
+* `src` is the source image. Use the `file://` prefix for the file system, or `s3://` when S3 is configured. This field is mandatory.
 * `destinations` is an array of object with same attribute than resize. This field is mandatory.
 
 An example would be:
@@ -243,3 +205,25 @@ If an error occurs in saving the document a reply is returned:
 
 Where
 * `message` is an error message.
+
+### Compress
+
+Re-encode an image with a lower quality, without resizing it.
+
+	{
+		"action": "compress",
+		"src": <source>,
+		"dest": <destination>,
+		"quality": <quality>
+	}
+
+* `src`, `dest` same as for resize.
+* `quality` float, strictly greater than 0 and at most 1. This field is mandatory.
+
+When the query completes successfully, the reply contains the destination (`output`) and the size of the written file (`size`):
+
+	{
+		"status": "ok",
+		"output": <destination>,
+		"size": <size>
+	}
